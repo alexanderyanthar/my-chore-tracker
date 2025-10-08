@@ -19,7 +19,7 @@ export default function ChoreTracker() {
   const fetchTasks = async () => {
     try {
       const { data, error } = await supabase
-        .from("tasks")
+        .from("Task")
         .select("*")
         .order("date", { ascending: true });
 
@@ -36,7 +36,7 @@ export default function ChoreTracker() {
     if (newTask.trim()) {
       try {
         const { data, error } = await supabase
-          .from("tasks")
+          .from("Task")
           .insert([
             {
               description: newTask,
@@ -64,7 +64,7 @@ export default function ChoreTracker() {
 
     try {
       const { error } = await supabase
-        .from("tasks")
+        .from("Task")
         .update({ completed: !task.completed })
         .eq("id", id);
 
@@ -85,7 +85,7 @@ export default function ChoreTracker() {
     }
 
     try {
-      const { error } = await supabase.from("tasks").delete().eq("id", id);
+      const { error } = await supabase.from("Task").delete().eq("id", id);
 
       if (error) throw error;
 
