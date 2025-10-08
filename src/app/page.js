@@ -1,103 +1,285 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import React, { useState, useEffect } from "react";
+import { Check, Trash2, Plus } from "lucide-react";
+import { supabase } from "../lib/supabase";
+
+export default function ChoreTracker() {
+  const [tasks, setTasks] = useState([]);
+  const [newTask, setNewTask] = useState("");
+  const [newDate, setNewDate] = useState("");
+  const [isRepeating, setIsRepeating] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  // Load tasks from Supabase on mount
+  useEffect(() => {
+    fetchTasks();
+  }, []);
+
+  const fetchTasks = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("tasks")
+        .select("*")
+        .order("date", { ascending: true });
+
+      if (error) throw error;
+      setTasks(data || []);
+    } catch (error) {
+      console.error("Error fetching tasks:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const addTask = async () => {
+    if (newTask.trim()) {
+      try {
+        const { data, error } = await supabase
+          .from("tasks")
+          .insert([
+            {
+              description: newTask,
+              date: newDate || getTodayDate(),
+              completed: false,
+              repeating: isRepeating,
+            },
+          ])
+          .select();
+
+        if (error) throw error;
+
+        setTasks([...tasks, ...data]);
+        setNewTask("");
+        setNewDate("");
+        setIsRepeating(false);
+      } catch (error) {
+        console.error("Error adding task:", error);
+      }
+    }
+  };
+
+  const toggleComplete = async (id) => {
+    const task = tasks.find((t) => t.id === id);
+
+    try {
+      const { error } = await supabase
+        .from("tasks")
+        .update({ completed: !task.completed })
+        .eq("id", id);
+
+      if (error) throw error;
+
+      setTasks(
+        tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t))
+      );
+    } catch (error) {
+      console.error("Error updating task:", error);
+    }
+  };
+
+  const deleteTask = async (id) => {
+    // Only allow deleting the original task, not generated repeats
+    if (typeof id === "string" && id.includes("-repeat-")) {
+      return;
+    }
+
+    try {
+      const { error } = await supabase.from("tasks").delete().eq("id", id);
+
+      if (error) throw error;
+
+      setTasks(tasks.filter((task) => task.id !== id));
+    } catch (error) {
+      console.error("Error deleting task:", error);
+    }
+  };
+
+  const formatDate = (dateString) => {
+    if (!dateString) return "";
+    const [year, month, day] = dateString.split("-");
+    const date = new Date(year, month - 1, day);
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  };
+
+  const getTodayDate = () => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  };
+
+  const generateRepeatingTasks = () => {
+    const allTasks = [...tasks];
+    const daysAhead = 30;
+
+    tasks.forEach((task) => {
+      if (task.repeating) {
+        const baseDate = new Date(task.date);
+
+        for (let i = 1; i <= daysAhead; i++) {
+          const newDate = new Date(baseDate);
+          newDate.setDate(baseDate.getDate() + i);
+          const dateStr = `${newDate.getFullYear()}-${String(
+            newDate.getMonth() + 1
+          ).padStart(2, "0")}-${String(newDate.getDate()).padStart(2, "0")}`;
+
+          const exists = tasks.some(
+            (t) => t.description === task.description && t.date === dateStr
+          );
+
+          if (!exists) {
+            allTasks.push({
+              id: `${task.id}-repeat-${i}`,
+              description: task.description,
+              date: dateStr,
+              completed: false,
+              repeating: true,
+              isGenerated: true,
+            });
+          }
+        }
+      }
+    });
+
+    return allTasks;
+  };
+
+  const groupAndSortTasks = () => {
+    const allTasks = generateRepeatingTasks();
+    const sorted = allTasks.sort((a, b) => {
+      const dateA = new Date(a.date);
+      const dateB = new Date(b.date);
+      return dateA - dateB;
+    });
+
+    const grouped = {};
+    sorted.forEach((task) => {
+      if (!grouped[task.date]) {
+        grouped[task.date] = [];
+      }
+      grouped[task.date].push(task);
+    });
+
+    return grouped;
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        <div className="text-xl text-gray-600">Loading...</div>
+      </div>
+    );
+  }
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.js
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-8">
+      <div className="max-w-2xl mx-auto">
+        <h1 className="text-4xl font-bold text-gray-800 mb-8">Chore Tracker</h1>
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
+        <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+          <div className="flex flex-col gap-4">
+            <input
+              type="text"
+              value={newTask}
+              onChange={(e) => setNewTask(e.target.value)}
+              onKeyPress={(e) => e.key === "Enter" && addTask()}
+              placeholder="Enter a chore..."
+              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-800"
             />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+            <div className="flex gap-4">
+              <input
+                type="date"
+                value={newDate}
+                onChange={(e) => setNewDate(e.target.value)}
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-800"
+              />
+              <button
+                onClick={addTask}
+                className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors flex items-center gap-2"
+              >
+                <Plus size={20} />
+                Add
+              </button>
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isRepeating}
+                onChange={(e) => setIsRepeating(e.target.checked)}
+                className="w-4 h-4 text-blue-500 rounded focus:ring-2 focus:ring-blue-500"
+              />
+              <span className="text-gray-700">Repeat daily</span>
+            </label>
+          </div>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+
+        <div className="space-y-6">
+          {tasks.length === 0 ? (
+            <div className="bg-white rounded-lg shadow-md p-8 text-center text-gray-500">
+              No chores yet. Add one above to get started!
+            </div>
+          ) : (
+            Object.entries(groupAndSortTasks()).map(([date, dateTasks]) => (
+              <div key={date} className="space-y-3">
+                <h2 className="text-lg font-semibold text-gray-700 px-2">
+                  {formatDate(date)}
+                </h2>
+                {dateTasks.map((task) => (
+                  <div
+                    key={task.id}
+                    className={`bg-white rounded-lg shadow-md p-4 flex items-center gap-4 transition-all ${
+                      task.completed ? "opacity-60" : ""
+                    }`}
+                  >
+                    <button
+                      onClick={() => toggleComplete(task.id)}
+                      className={`flex-shrink-0 w-6 h-6 rounded border-2 flex items-center justify-center transition-colors ${
+                        task.completed
+                          ? "bg-green-500 border-green-500"
+                          : "border-gray-300 hover:border-green-500"
+                      }`}
+                    >
+                      {task.completed && (
+                        <Check size={16} className="text-white" />
+                      )}
+                    </button>
+
+                    <div className="flex-1">
+                      <p
+                        className={`text-lg ${
+                          task.completed
+                            ? "line-through text-gray-500"
+                            : "text-gray-800"
+                        }`}
+                      >
+                        {task.description}
+                        {task.repeating && (
+                          <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
+                            Daily
+                          </span>
+                        )}
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={() => deleteTask(task.id)}
+                      className="flex-shrink-0 text-red-500 hover:text-red-700 transition-colors"
+                    >
+                      <Trash2 size={20} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
     </div>
   );
 }
