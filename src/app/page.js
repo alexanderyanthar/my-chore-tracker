@@ -35,16 +35,41 @@ export default function ChoreTracker() {
   const addTask = async () => {
     if (newTask.trim()) {
       try {
+        const baseDate = newDate || getTodayDate();
+        const tasksToInsert = [];
+
+        if (isRepeating) {
+          // Create 30 days of repeated tasks
+          const startDate = new Date(baseDate);
+          for (let i = 0; i < 30; i++) {
+            const currentDate = new Date(startDate);
+            currentDate.setDate(startDate.getDate() + i);
+            const dateStr = `${currentDate.getFullYear()}-${String(
+              currentDate.getMonth() + 1
+            ).padStart(2, "0")}-${String(currentDate.getDate()).padStart(
+              2,
+              "0"
+            )}`;
+
+            tasksToInsert.push({
+              description: newTask,
+              date: dateStr,
+              completed: false,
+              repeating: true,
+            });
+          }
+        } else {
+          tasksToInsert.push({
+            description: newTask,
+            date: baseDate,
+            completed: false,
+            repeating: false,
+          });
+        }
+
         const { data, error } = await supabase
           .from("Task")
-          .insert([
-            {
-              description: newTask,
-              date: newDate || getTodayDate(),
-              completed: false,
-              repeating: isRepeating,
-            },
-          ])
+          .insert(tasksToInsert)
           .select();
 
         if (error) throw error;
@@ -79,11 +104,6 @@ export default function ChoreTracker() {
   };
 
   const deleteTask = async (id) => {
-    // Only allow deleting the original task, not generated repeats
-    if (typeof id === "string" && id.includes("-repeat-")) {
-      return;
-    }
-
     try {
       const { error } = await supabase.from("Task").delete().eq("id", id);
 
@@ -114,45 +134,8 @@ export default function ChoreTracker() {
     return `${year}-${month}-${day}`;
   };
 
-  const generateRepeatingTasks = () => {
-    const allTasks = [...tasks];
-    const daysAhead = 30;
-
-    tasks.forEach((task) => {
-      if (task.repeating) {
-        const baseDate = new Date(task.date);
-
-        for (let i = 1; i <= daysAhead; i++) {
-          const newDate = new Date(baseDate);
-          newDate.setDate(baseDate.getDate() + i);
-          const dateStr = `${newDate.getFullYear()}-${String(
-            newDate.getMonth() + 1
-          ).padStart(2, "0")}-${String(newDate.getDate()).padStart(2, "0")}`;
-
-          const exists = tasks.some(
-            (t) => t.description === task.description && t.date === dateStr
-          );
-
-          if (!exists) {
-            allTasks.push({
-              id: `${task.id}-repeat-${i}`,
-              description: task.description,
-              date: dateStr,
-              completed: false,
-              repeating: true,
-              isGenerated: true,
-            });
-          }
-        }
-      }
-    });
-
-    return allTasks;
-  };
-
   const groupAndSortTasks = () => {
-    const allTasks = generateRepeatingTasks();
-    const sorted = allTasks.sort((a, b) => {
+    const sorted = [...tasks].sort((a, b) => {
       const dateA = new Date(a.date);
       const dateB = new Date(b.date);
       return dateA - dateB;
@@ -214,7 +197,9 @@ export default function ChoreTracker() {
                 onChange={(e) => setIsRepeating(e.target.checked)}
                 className="w-4 h-4 text-blue-500 rounded focus:ring-2 focus:ring-blue-500"
               />
-              <span className="text-gray-700">Repeat daily</span>
+              <span className="text-gray-700">
+                Repeat daily (creates 30 days of tasks)
+              </span>
             </label>
           </div>
         </div>
