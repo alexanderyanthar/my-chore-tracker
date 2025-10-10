@@ -86,17 +86,31 @@ export default function ChoreTracker() {
 
   const toggleComplete = async (id) => {
     const task = tasks.find((t) => t.id === id);
+    const newCompletedState = !task.completed;
 
     try {
       const { error } = await supabase
         .from("Task")
-        .update({ completed: !task.completed })
+        .update({
+          completed: newCompletedState,
+          completed_at: newCompletedState ? new Date().toISOString() : null,
+        })
         .eq("id", id);
 
       if (error) throw error;
 
       setTasks(
-        tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t))
+        tasks.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                completed: newCompletedState,
+                completed_at: newCompletedState
+                  ? new Date().toISOString()
+                  : null,
+              }
+            : t
+        )
       );
     } catch (error) {
       console.error("Error updating task:", error);
