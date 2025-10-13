@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Check, Trash2, Plus } from "lucide-react";
+import { Check, Trash2, Plus, Edit2, X, Save } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 export default function ChoreTracker() {
@@ -10,6 +10,9 @@ export default function ChoreTracker() {
   const [newDate, setNewDate] = useState("");
   const [isRepeating, setIsRepeating] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [editingId, setEditingId] = useState(null);
+  const [editDescription, setEditDescription] = useState("");
+  const [editDate, setEditDate] = useState("");
 
   // Load tasks from Supabase on mount
   useEffect(() => {
@@ -129,6 +132,49 @@ export default function ChoreTracker() {
     }
   };
 
+  const startEdit = (task) => {
+    setEditingId(task.id);
+    setEditDescription(task.description);
+    setEditDate(task.date);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditDescription("");
+    setEditDate("");
+  };
+
+  const saveEdit = async (id) => {
+    if (!editDescription.trim()) {
+      alert("Task description cannot be empty");
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from("Task")
+        .update({
+          description: editDescription,
+          date: editDate,
+        })
+        .eq("id", id);
+
+      if (error) throw error;
+
+      setTasks(
+        tasks.map((t) =>
+          t.id === id
+            ? { ...t, description: editDescription, date: editDate }
+            : t
+        )
+      );
+
+      cancelEdit();
+    } catch (error) {
+      console.error("Error updating task:", error);
+    }
+  };
+
   const formatDate = (dateString) => {
     if (!dateString) return "";
     const [year, month, day] = dateString.split("-");
@@ -236,42 +282,81 @@ export default function ChoreTracker() {
                       task.completed ? "opacity-60" : ""
                     }`}
                   >
-                    <button
-                      onClick={() => toggleComplete(task.id)}
-                      className={`flex-shrink-0 w-6 h-6 rounded border-2 flex items-center justify-center transition-colors ${
-                        task.completed
-                          ? "bg-green-500 border-green-500"
-                          : "border-gray-300 hover:border-green-500"
-                      }`}
-                    >
-                      {task.completed && (
-                        <Check size={16} className="text-white" />
-                      )}
-                    </button>
+                    {editingId === task.id ? (
+                      <>
+                        <div className="flex-1 flex flex-col gap-2">
+                          <input
+                            type="text"
+                            value={editDescription}
+                            onChange={(e) => setEditDescription(e.target.value)}
+                            className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-800"
+                          />
+                          <input
+                            type="date"
+                            value={editDate}
+                            onChange={(e) => setEditDate(e.target.value)}
+                            className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-800"
+                          />
+                        </div>
+                        <button
+                          onClick={() => saveEdit(task.id)}
+                          className="flex-shrink-0 text-green-600 hover:text-green-800 transition-colors"
+                        >
+                          <Save size={20} />
+                        </button>
+                        <button
+                          onClick={cancelEdit}
+                          className="flex-shrink-0 text-gray-500 hover:text-gray-700 transition-colors"
+                        >
+                          <X size={20} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => toggleComplete(task.id)}
+                          className={`flex-shrink-0 w-6 h-6 rounded border-2 flex items-center justify-center transition-colors ${
+                            task.completed
+                              ? "bg-green-500 border-green-500"
+                              : "border-gray-300 hover:border-green-500"
+                          }`}
+                        >
+                          {task.completed && (
+                            <Check size={16} className="text-white" />
+                          )}
+                        </button>
 
-                    <div className="flex-1">
-                      <p
-                        className={`text-lg ${
-                          task.completed
-                            ? "line-through text-gray-500"
-                            : "text-gray-800"
-                        }`}
-                      >
-                        {task.description}
-                        {task.repeating && (
-                          <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
-                            Daily
-                          </span>
-                        )}
-                      </p>
-                    </div>
+                        <div className="flex-1">
+                          <p
+                            className={`text-lg ${
+                              task.completed
+                                ? "line-through text-gray-500"
+                                : "text-gray-800"
+                            }`}
+                          >
+                            {task.description}
+                            {task.repeating && (
+                              <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
+                                Daily
+                              </span>
+                            )}
+                          </p>
+                        </div>
 
-                    <button
-                      onClick={() => deleteTask(task.id)}
-                      className="flex-shrink-0 text-red-500 hover:text-red-700 transition-colors"
-                    >
-                      <Trash2 size={20} />
-                    </button>
+                        <button
+                          onClick={() => startEdit(task)}
+                          className="flex-shrink-0 text-blue-500 hover:text-blue-700 transition-colors"
+                        >
+                          <Edit2 size={20} />
+                        </button>
+                        <button
+                          onClick={() => deleteTask(task.id)}
+                          className="flex-shrink-0 text-red-500 hover:text-red-700 transition-colors"
+                        >
+                          <Trash2 size={20} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>
